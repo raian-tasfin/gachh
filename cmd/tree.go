@@ -13,11 +13,13 @@ import (
 
 type TreeOpts struct {
     showAll bool
+    dirsOnly bool
 }
 
 func NewTreeOpts(cmd *cobra.Command) TreeOpts {
     var opts TreeOpts
     opts.showAll, _ = cmd.Flags().GetBool("all")
+    opts.dirsOnly, _ = cmd.Flags().GetBool("dirs-only")
     return opts
 }
 
@@ -33,6 +35,11 @@ func process_entries(entries []os.DirEntry, opts TreeOpts) []os.DirEntry {
     if !opts.showAll {
 	entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
 	    return strings.HasPrefix(entry.Name(), ".")
+	})
+    }
+    if opts.dirsOnly {
+	entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+	    return !entry.IsDir()
 	})
     }
     // sort
@@ -99,5 +106,12 @@ func init() {
 	"a",
 	false,
 	"show hidden files",
+    )
+
+    TreeCmd.Flags().BoolP(
+	"dirs-only",
+	"d",
+	false,
+	"show directories only",
     )
 }
