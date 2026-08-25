@@ -1,7 +1,7 @@
 package main
 
-import "fmt"
+import "gachh/cmd"
 
-func main() {
-    fmt.Println("hello, world")
-}
+func init() { cmd.RootCmd.AddCommand(cmd.TreeCmd) }
+func main() { cmd.RootCmd.Execute() }
+  
