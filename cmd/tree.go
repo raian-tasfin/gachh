@@ -6,11 +6,11 @@ package cmd
 import (
     "fmt"
     "os"
-    "path/filepath"
     "sort"
     "strings"
     "slices"
     "github.com/spf13/cobra"
+    "github.com/chigopher/pathlib"
     "gachh/utils"
 )
 
@@ -19,7 +19,7 @@ import (
  * Options (Type) *
  ******************/
 type TreeOpts struct {
-    root     string
+    root     *pathlib.Path
     showAll  bool
     dirsOnly bool
     ascii    bool
@@ -31,18 +31,18 @@ type TreeOpts struct {
  * Option Types from Cobra *
  ***************************/
 func NewTreeOpts(cmd *cobra.Command, args []string) TreeOpts {
-    var opts TreeOpts
-    var root string
-    var err error
+    var opts    TreeOpts
+    var rootstr string
+    var err     error
 
     // root
     if len(args) == 1 {
-	root = args[0]
+	rootstr = args[0]
     } else {
-	root, err = os.Getwd()
+	rootstr, err = os.Getwd()
 	if err != nil { panic (err) }
     }
-    opts.root = root
+    opts.root = pathlib.NewPath(rootstr)
     opts.showAll, _ = cmd.Flags().GetBool("all")
     opts.dirsOnly, _ = cmd.Flags().GetBool("dirs-only")
     opts.ascii, _ = cmd.Flags().GetBool("ascii")
@@ -65,29 +65,33 @@ func tree_main(cmd *cobra.Command, args []string) {
  ********************/
 /* Update entry list based on options. */
 func process_entries(
-    directory string,
-    entries   []os.DirEntry,
+    directory *pathlib.Path,
+    entries   []*pathlib.Path,
     opts      TreeOpts,
-) []os.DirEntry {
+) []*pathlib.Path {
     /* Filters */
     // show all
     if !opts.showAll {
-	entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+	entries = slices.DeleteFunc(entries, func(entry *pathlib.Path) bool {
 	    return strings.HasPrefix(entry.Name(), ".")
 	})
     }
     // directories only
     if opts.dirsOnly {
-	entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
-	    return !entry.IsDir()
+	entries = slices.DeleteFunc(entries, func(entry *pathlib.Path) bool {
+	    isdir, err := entry.IsDir()
+	    if err != nil { panic(err) }
+	    return isdir
 	})
     }
     /* sort */
     sort.Slice(entries, func(i, j int) bool {
 	// directories first
-	if entries[i].IsDir() != entries[j].IsDir() {
-	    return entries[i].IsDir()
-	}
+	isdirI, err := entries[i].IsDir()
+	if err != nil { panic(err) }
+	isdirJ, err := entries[j].IsDir()
+	if err != nil { panic(err) }
+	if isdirI != isdirJ { return isdirI}
 	// names
 	lowerI := strings.ToLower(entries[i].Name())
 	lowerJ := strings.ToLower(entries[j].Name())
@@ -100,13 +104,13 @@ func process_entries(
 /**************
  * Print Tree *
  **************/
-func print_tree(directory string, prefix string, opts TreeOpts) {
+func print_tree(directory *pathlib.Path, prefix string, opts TreeOpts) {
     // check directory
-    info, err := os.Stat(directory)
-    if err != nil || !info.IsDir() { return }
+    isdir, err := directory.IsDir()
+    if err != nil || !isdir { return }
 
     // Fetch and process entries
-    entries, err := os.ReadDir(directory)
+    entries, err := directory.ReadDir()
     if err != nil { panic(err) }
     entries = process_entries(directory, entries, opts)
     totalCnt := len(entries)
@@ -127,14 +131,16 @@ func print_tree(directory string, prefix string, opts TreeOpts) {
 	}
 
 	suffix := ""
-	if entry.IsDir() {
-	    suffix = "/"
-	}
+	isdir, err := entry.IsDir()
+	if err != nil { panic(err) }
+	if isdir { suffix = "/" }
 
 	fmt.Println(prefix + connector + entry.Name() + suffix)
 
-	if entry.IsDir() {
-	    childPath := filepath.Join(directory, entry.Name())
+	isdir, err = entry.IsDir()
+	if err != nil { panic(err) }
+	if isdir {
+	    childPath := directory.Join(entry.Name())
 	    print_tree(childPath, prefix + extension, opts)
 	}
     }
