@@ -11,36 +11,42 @@ import (
     "strings"
     "slices"
     "github.com/spf13/cobra"
+    "gachh/utils"
 )
-
-
-/*********
- * Utils *
- *********/
-func ternary[T any](cond bool, trueVal, falseVal T) T {
-    if cond { return trueVal }
-    return falseVal
-}
 
 
 /******************
  * Options (Type) *
  ******************/
 type TreeOpts struct {
+    root     string
     showAll  bool
     dirsOnly bool
     ascii    bool
+    group    []string
 }
 
 
 /***************************
  * Option Types from Cobra *
  ***************************/
-func NewTreeOpts(cmd *cobra.Command) TreeOpts {
+func NewTreeOpts(cmd *cobra.Command, args []string) TreeOpts {
     var opts TreeOpts
+    var root string
+    var err error
+
+    // root
+    if len(args) == 1 {
+	root = args[0]
+    } else {
+	root, err = os.Getwd()
+	if err != nil { panic (err) }
+    }
+    opts.root = root
     opts.showAll, _ = cmd.Flags().GetBool("all")
     opts.dirsOnly, _ = cmd.Flags().GetBool("dirs-only")
     opts.ascii, _ = cmd.Flags().GetBool("ascii")
+    opts.group, _ = cmd.Flags().GetStringArray("group")
     return opts
 }
 
@@ -49,10 +55,8 @@ func NewTreeOpts(cmd *cobra.Command) TreeOpts {
  * Entry Point *
  ***************/
 func tree_main(cmd *cobra.Command, args []string) {
-    path, err := os.Getwd()
-    if err != nil { panic(err) }
-    opts := NewTreeOpts(cmd)
-    print_tree(path, "", opts)
+    opts := NewTreeOpts(cmd, args)
+    print_tree(opts.root, "", opts)
 }
 
 
@@ -60,19 +64,25 @@ func tree_main(cmd *cobra.Command, args []string) {
  * Update Entry List *
  ********************/
 /* Update entry list based on options. */
-func process_entries(entries []os.DirEntry, opts TreeOpts) []os.DirEntry {
-    // filter
+func process_entries(
+    directory string,
+    entries   []os.DirEntry,
+    opts      TreeOpts,
+) []os.DirEntry {
+    /* Filters */
+    // show all
     if !opts.showAll {
 	entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
 	    return strings.HasPrefix(entry.Name(), ".")
 	})
     }
+    // directories only
     if opts.dirsOnly {
 	entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
 	    return !entry.IsDir()
 	})
     }
-    // sort
+    /* sort */
     sort.Slice(entries, func(i, j int) bool {
 	// directories first
 	if entries[i].IsDir() != entries[j].IsDir() {
@@ -98,7 +108,7 @@ func print_tree(directory string, prefix string, opts TreeOpts) {
     // Fetch and process entries
     entries, err := os.ReadDir(directory)
     if err != nil { panic(err) }
-    entries = process_entries(entries, opts)
+    entries = process_entries(directory, entries, opts)
     totalCnt := len(entries)
 
     // enumerate and print entries
@@ -109,11 +119,11 @@ func print_tree(directory string, prefix string, opts TreeOpts) {
 	var extension string
 
 	if isLast {
-	    connector = ternary(opts.ascii, "`-- ", "└── ")
+	    connector = utils.Alternate(opts.ascii, "`-- ", "└── ")
 	    extension = "    "
 	} else {
-	    connector = ternary(opts.ascii, "|-- ", "├── ")
-	    extension = ternary(opts.ascii, "|   ", "│   ")
+	    connector = utils.Alternate(opts.ascii, "|-- ", "├── ")
+	    extension = utils.Alternate(opts.ascii, "|   ", "│   ")
 	}
 
 	suffix := ""
@@ -163,4 +173,6 @@ func init() {
 	false,
 	"Print ascii characters for connectors.",
     )
+    TreeCmd.Flags().StringArrayP("group", "G", nil, "regex patterns to group")
+    TreeCmd.Args = cobra.MaximumNArgs(1)  // root
 }
