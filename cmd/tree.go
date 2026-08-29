@@ -96,9 +96,7 @@ func matching_regex(str string, regexes []string) (string, bool) {
     for _, regex := range regexes {
 	match, err := regexp.MatchString(regex, str)
 	if err != nil { panic(err) }
-	if match {
-	    return regex, true
-	}
+	if match { return regex, true }
     }
     return "", false
 }
@@ -107,14 +105,10 @@ func matching_regex_path(path *pathlib.Path, regexes []string) (string, bool) {
     for _, regex := range regexes {
 	match, err := regexp.MatchString(regex, path.Base())
 	if err != nil { panic(err) }
-	if match {
-	    return regex, true
-	}
+	if match { return regex, true }
 	match, err = regexp.MatchString(regex, path.String())
 	if err != nil { panic(err) }
-	if match {
-	    return regex, true
-	}
+	if match { return regex, true }
     }
     return "", false
 }
