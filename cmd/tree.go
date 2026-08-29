@@ -11,26 +11,39 @@ import (
     "strings"
     "slices"
     "github.com/spf13/cobra"
-    "github.com/chigopher/pathlib"
+    "github.com/jeftadlvw/go-pathlib"
+    "github.com/fatih/color"
     "gachh/utils"
 )
 
+/***********
+ * Colours *
+***********/
+// in sequence of application
+var NotificationColour = color.New(color.FgHiBlack)
+var DiColour = color.New(color.FgBlue, color.Bold)
+var LnColour = color.New(color.FgCyan, color.Bold)
+var TrColour = color.New(color.FgRed, color.Bold)
+var ExColour = color.New(color.FgGreen, color.Bold)
+var DirGroupColour = color.New(color.FgMagenta, color.Bold)
+var GroupColour = color.New(color.FgYellow)
 
-/******************
- * Options (Type) *
- ******************/
+
+
+/***************************
+* Option Types from Cobra *
+***************************/
 type TreeOpts struct {
     root     *pathlib.Path
     showAll  bool
     dirsOnly bool
     ascii    bool
+    nocolor  bool
     group    []string
 }
 
 
-/***************************
- * Option Types from Cobra *
- ***************************/
+
 func NewTreeOpts(cmd *cobra.Command, args []string) TreeOpts {
     var opts    TreeOpts
     var rootstr string
@@ -47,6 +60,7 @@ func NewTreeOpts(cmd *cobra.Command, args []string) TreeOpts {
     opts.showAll, _ = cmd.Flags().GetBool("all")
     opts.dirsOnly, _ = cmd.Flags().GetBool("dirs-only")
     opts.ascii, _ = cmd.Flags().GetBool("ascii")
+    opts.nocolor, _ = cmd.Flags().GetBool("no-color")
     opts.group, _ = cmd.Flags().GetStringArray("group")
     return opts
 }
@@ -97,7 +111,7 @@ func process_entries(
 	bucket[regex] = TreeEntry{}
     }
     for i, rawEntry := range rawEntries {
-	if regex, match := matching_regex(rawEntry.Name(), opts.group); match {
+	if regex, match := matching_regex(rawEntry.Base(), opts.group); match {
 	    bucket[regex] = TreeEntry {
 		path: rawEntry,
 		count: bucket[regex].count + 1,
@@ -128,28 +142,22 @@ func process_entries(
     // show all
     if !opts.showAll {
 	entries = slices.DeleteFunc(entries, func(entry TreeEntry) bool {
-	    return strings.HasPrefix(entry.path.Name(), ".")
+	    return strings.HasPrefix(entry.path.Base(), ".")
 	})
     }
     // directories only
     if opts.dirsOnly {
 	entries = slices.DeleteFunc(entries, func(entry TreeEntry) bool {
-	    isdir, err := entry.path.IsDir()
-	    if err != nil { panic(err) }
-	    return !isdir
+	    return !entry.path.IsDir()
 	})
     }
     /* sort */
     sort.Slice(entries, func(i, j int) bool {
 	// directories first
-	isdirI, err := entries[i].path.IsDir()
-	if err != nil { panic(err) }
-	isdirJ, err := entries[j].path.IsDir()
-	if err != nil { panic(err) }
-	if isdirI != isdirJ { return isdirI}
+	if entries[i].path.IsDir() != entries[j].path.IsDir() { return entries[i].path.IsDir()}
 	// names
-	lowerI := strings.ToLower(entries[i].path.Name())
-	lowerJ := strings.ToLower(entries[j].path.Name())
+	lowerI := strings.ToLower(entries[i].path.Base())
+	lowerJ := strings.ToLower(entries[j].path.Base())
 	return lowerI < lowerJ
     })
     return entries
@@ -158,14 +166,51 @@ func process_entries(
 
 /**************
  * Print Tree *
- **************/
+**************/
+func print_entry(
+    entry TreeEntry,
+    prefix string,
+    connector string,
+    suffix string,
+    opts TreeOpts,
+) {
+    entryString := entry.path.Base()
+    repeatNotification := NotificationColour.Sprintf("[%d similar files]", entry.count)
+
+    // dir, symlink, tar
+    if entry.path.IsDir() { entryString = DiColour.Sprintf("%s", entryString) }
+    if entry.path.IsSymlink() { entryString = LnColour.Sprintf("%s", entryString) }
+    if entry.path.Extension() == ".tar" { entryString = TrColour.Sprintf("%s", entryString) }
+
+    // executable
+    info, err := entry.path.Stat()
+    if err != nil { panic(err) }
+    if info.Mode()&0111 != 0 { entryString = ExColour.Sprintf("%s", entryString) }
+
+    // group and dir group
+    if entry.count > 1 {
+	if entry.path.IsDir() {
+	    entryString = DirGroupColour.Sprintf("%s", entryString)
+	} else {
+	    entryString = GroupColour.Sprintf("%s", entryString)
+	}
+    }
+
+    printString := prefix + connector + entryString + suffix
+    if entry.count > 1 {
+	printString += " " + repeatNotification
+    }
+    fmt.Println(printString)
+
+}
+
+
 func print_tree(directory *pathlib.Path, prefix string, opts TreeOpts) {
     // check directory
-    isdir, err := directory.IsDir()
-    if err != nil || !isdir { return }
+    if !directory.IsDir() { return }
 
     // Fetch raw entries
-    rawEntries, err := directory.ReadDir()
+    rawEntries, err := directory.List(pathlib.DefaultListOptions())
     if err != nil { panic(err) }
 
     // Get processed TreeEntries
@@ -188,20 +233,16 @@ func print_tree(directory *pathlib.Path, prefix string, opts TreeOpts) {
 	}
 
 	suffix := ""
-	isdir, err := entry.path.IsDir()
-	if err != nil { panic(err) }
-	if isdir { suffix = "/" }
+	if entry.path.IsDir() { suffix = "/" }
 
-	printstr := prefix + connector + entry.path.Name() + suffix
+	printstr := prefix + connector + entry.path.Base() + suffix
 	if entry.count > 1 {
 	    printstr = fmt.Sprintf("%s [%d similar files]", printstr, entry.count)
 	}
-	fmt.Println(printstr)
+	print_entry(entry, prefix, connector, suffix, opts)
 
-	isdir, err = entry.path.IsDir()
-	if err != nil { panic(err) }
-	if isdir {
-	    childPath := directory.Join(entry.path.Name())
+	if entry.path.IsDir() {
+	    childPath := directory.JoinStrings(entry.path.Base())
 	    print_tree(childPath, prefix + extension, opts)
 	}
     }
@@ -239,6 +280,12 @@ func init() {
 	"A",
 	false,
 	"Print ascii characters for connectors.",
+    )
+    TreeCmd.Flags().BoolP(
+	"no-color",
+	"N",
+	false,
+	"Show entries in colour.",
     )
     TreeCmd.Flags().StringArrayP("group", "G", nil, "regex patterns to group")
     TreeCmd.Args = cobra.MaximumNArgs(1)  // root
