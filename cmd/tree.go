@@ -4,16 +4,18 @@ package cmd
  * Packages *
  ************/
 import (
-    "fmt"
     "os"
     "regexp"
+    "slices"
     "sort"
     "strings"
-    "slices"
-    "github.com/spf13/cobra"
-    "github.com/jeftadlvw/go-pathlib"
-    "github.com/fatih/color"
+    "fmt"
+
     "gachh/utils"
+
+    "github.com/fatih/color"
+    "github.com/jeftadlvw/go-pathlib"
+    "github.com/spf13/cobra"
 )
 
 /***********
@@ -40,6 +42,7 @@ type TreeOpts struct {
     ascii    bool
     nocolor  bool
     group    []string
+    ignore   []string
 }
 
 
@@ -62,6 +65,7 @@ func NewTreeOpts(cmd *cobra.Command, args []string) TreeOpts {
     opts.ascii, _ = cmd.Flags().GetBool("ascii")
     opts.nocolor, _ = cmd.Flags().GetBool("no-color")
     opts.group, _ = cmd.Flags().GetStringArray("group")
+    opts.ignore, _ = cmd.Flags().GetStringArray("ignore")
     return opts
 }
 
@@ -99,6 +103,21 @@ func matching_regex(str string, regexes []string) (string, bool) {
     return "", false
 }
 
+func matching_regex_path(path *pathlib.Path, regexes []string) (string, bool) {
+    for _, regex := range regexes {
+	match, err := regexp.MatchString(regex, path.Base())
+	if err != nil { panic(err) }
+	if match {
+	    return regex, true
+	}
+	match, err = regexp.MatchString(regex, path.String())
+	if err != nil { panic(err) }
+	if match {
+	    return regex, true
+	}
+    }
+    return "", false
+}
 
 /* Update entry list based on options. */
 func process_entries(
@@ -106,13 +125,19 @@ func process_entries(
     rawEntries []*pathlib.Path,
     opts      TreeOpts,
 ) []TreeEntry {
+    /* Ignore patterns */
+    rawEntries = slices.DeleteFunc(rawEntries, func(entry *pathlib.Path) bool {
+	_, match := matching_regex_path(entry, opts.ignore)
+	return match
+    })
+
     /* Group to TreeEntry-s */
     bucket := make(map[string]TreeEntry) // regex: entry
     for _, regex := range opts.group {
 	bucket[regex] = TreeEntry{}
     }
     for i, rawEntry := range rawEntries {
-	if regex, match := matching_regex(rawEntry.Base(), opts.group); match {
+	if regex, match := matching_regex_path(rawEntry, opts.group); match {
 	    bucket[regex] = TreeEntry {
 		path: rawEntry,
 		count: bucket[regex].count + 1,
@@ -289,5 +314,6 @@ func init() {
 	"Show entries in colour.",
     )
     TreeCmd.Flags().StringArrayP("group", "G", nil, "regex patterns to group")
+    TreeCmd.Flags().StringArrayP("ignore", "I", nil, "regex patterns to ignore.")
     TreeCmd.Args = cobra.MaximumNArgs(1)  // root
 }
