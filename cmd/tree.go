@@ -6,6 +6,7 @@ package cmd
 import (
     "fmt"
     "os"
+    "regexp"
     "sort"
     "strings"
     "slices"
@@ -62,39 +63,93 @@ func tree_main(cmd *cobra.Command, args []string) {
 
 /*********************
  * Update Entry List *
- ********************/
+********************/
+/* Reich pathlib.Path wrapper for additional metadata */
+type TreeEntry struct {
+    path *pathlib.Path
+    count int
+    indx  int
+}
+
+
+/* Check if string matches any regex */
+func matching_regex(str string, regexes []string) (string, bool) {
+    for _, regex := range regexes {
+	match, err := regexp.MatchString(regex, str)
+	if err != nil { panic(err) }
+	if match {
+	    return regex, true
+	}
+    }
+    return "", false
+}
+
+
 /* Update entry list based on options. */
 func process_entries(
     directory *pathlib.Path,
-    entries   []*pathlib.Path,
+    rawEntries []*pathlib.Path,
     opts      TreeOpts,
-) []*pathlib.Path {
+) []TreeEntry {
+    /* Group to TreeEntry-s */
+    bucket := make(map[string]TreeEntry) // regex: entry
+    for _, regex := range opts.group {
+	bucket[regex] = TreeEntry{}
+    }
+    for i, rawEntry := range rawEntries {
+	if regex, match := matching_regex(rawEntry.Name(), opts.group); match {
+	    bucket[regex] = TreeEntry {
+		path: rawEntry,
+		count: bucket[regex].count + 1,
+		indx: i,
+	    }
+	} else {
+	    bucket[rawEntry.String()] = TreeEntry {
+		path: rawEntry,
+		count: 1,
+		indx: i,
+	    }
+	}
+    }
+    /* Convert to list */
+    entries := make([]TreeEntry, 0, len(bucket))
+    for _, bucketEntry := range bucket {
+	if bucketEntry.count == 0 {
+	    continue
+	}
+	entries = append(entries, bucketEntry)
+    }
+    sort.Slice(entries, func(i, j int) bool {
+	return entries[i].indx < entries[j].indx
+    })
+
+
     /* Filters */
     // show all
     if !opts.showAll {
-	entries = slices.DeleteFunc(entries, func(entry *pathlib.Path) bool {
-	    return strings.HasPrefix(entry.Name(), ".")
+	entries = slices.DeleteFunc(entries, func(entry TreeEntry) bool {
+	    return strings.HasPrefix(entry.path.Name(), ".")
 	})
     }
     // directories only
     if opts.dirsOnly {
-	entries = slices.DeleteFunc(entries, func(entry *pathlib.Path) bool {
-	    isdir, err := entry.IsDir()
+	entries = slices.DeleteFunc(entries, func(entry TreeEntry) bool {
+	    isdir, err := entry.path.IsDir()
 	    if err != nil { panic(err) }
-	    return isdir
+	    return !isdir
 	})
     }
     /* sort */
     sort.Slice(entries, func(i, j int) bool {
 	// directories first
-	isdirI, err := entries[i].IsDir()
+	isdirI, err := entries[i].path.IsDir()
 	if err != nil { panic(err) }
-	isdirJ, err := entries[j].IsDir()
+	isdirJ, err := entries[j].path.IsDir()
 	if err != nil { panic(err) }
 	if isdirI != isdirJ { return isdirI}
 	// names
-	lowerI := strings.ToLower(entries[i].Name())
-	lowerJ := strings.ToLower(entries[j].Name())
+	lowerI := strings.ToLower(entries[i].path.Name())
+	lowerJ := strings.ToLower(entries[j].path.Name())
 	return lowerI < lowerJ
     })
     return entries
@@ -109,10 +164,12 @@ func print_tree(directory *pathlib.Path, prefix string, opts TreeOpts) {
     isdir, err := directory.IsDir()
     if err != nil || !isdir { return }
 
-    // Fetch and process entries
-    entries, err := directory.ReadDir()
+    // Fetch raw entries
+    rawEntries, err := directory.ReadDir()
     if err != nil { panic(err) }
-    entries = process_entries(directory, entries, opts)
+
+    // Get processed TreeEntries
+    entries := process_entries(directory, rawEntries, opts)
     totalCnt := len(entries)
 
     // enumerate and print entries
@@ -131,16 +188,20 @@ func print_tree(directory *pathlib.Path, prefix string, opts TreeOpts) {
 	}
 
 	suffix := ""
-	isdir, err := entry.IsDir()
+	isdir, err := entry.path.IsDir()
 	if err != nil { panic(err) }
 	if isdir { suffix = "/" }
 
-	fmt.Println(prefix + connector + entry.Name() + suffix)
+	printstr := prefix + connector + entry.path.Name() + suffix
+	if entry.count > 1 {
+	    printstr = fmt.Sprintf("%s [%d similar files]", printstr, entry.count)
+	}
+	fmt.Println(printstr)
 
-	isdir, err = entry.IsDir()
+	isdir, err = entry.path.IsDir()
 	if err != nil { panic(err) }
 	if isdir {
-	    childPath := directory.Join(entry.Name())
+	    childPath := directory.Join(entry.path.Name())
 	    print_tree(childPath, prefix + extension, opts)
 	}
     }
