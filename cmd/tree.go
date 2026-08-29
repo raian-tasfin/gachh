@@ -71,6 +71,7 @@ func NewTreeOpts(cmd *cobra.Command, args []string) TreeOpts {
  ***************/
 func tree_main(cmd *cobra.Command, args []string) {
     opts := NewTreeOpts(cmd, args)
+    color.NoColor = opts.nocolor
     print_tree(opts.root, "", opts)
 }
 
