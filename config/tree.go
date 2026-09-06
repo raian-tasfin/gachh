@@ -1,18 +1,19 @@
 package config
 
 /************
- * Packages *
- ************/
+* Packages *
+************/
 import (
-	"github.com/jeftadlvw/go-pathlib"
-	"github.com/kr/pretty"
-	"github.com/spf13/cobra"
+    "github.com/jeftadlvw/go-pathlib"
+    "github.com/kr/pretty"
+    "github.com/leodido/structcli"
+    "github.com/spf13/cobra"
 )
 
 /***************************
- * Resultant Configuration *
- ***************************/
-type TreeConfig struct {
+* Resultant Configuration *
+***************************/
+type TreeConfigType struct {
     Root     *pathlib.Path `flagignore:"true"`
     All      bool          `flag:"all"       flagshort:"a" flagenv:"true" flagdescr:"Display all files including hidden"`
     DirsOnly bool          `flag:"dirs-only" flagshort:"d" flagenv:"true" flagdescr:"Show only directories"`
@@ -23,20 +24,42 @@ type TreeConfig struct {
 }
 
 
+// Attach satisfies structcli.Options.
+// Thus Unmarshal can be called on this type directly.
+func (o *TreeConfigType) Attach(c *cobra.Command) error {
+    return structcli.Define(c, o)
+}
+
+var TreeConfig = &TreeConfigType{}
+
+
 /***************
- * Entry Point *
- ***************/
+* Entry Point *
+***************/
 func tree_main(cmd *cobra.Command, args []string) error {
-    pretty.Println(Config)
+    pretty.Println(TreeConfig)
     return nil
 }
 
 
 /***********
- * Command *
- ***********/
+* Command *
+***********/
 var TreeCLI = &cobra.Command {
     Use: "tree",
     Short: "Display the tree hierarchy",
     RunE: tree_main,
+}
+
+
+/*************
+* Init Hook *
+*************/
+func init() {
+    if err := structcli.Bind(TreeCLI, TreeConfig); err != nil {
+	panic(err)
+    }
+    TreeCLI.PreRunE = func(c *cobra.Command, args []string) error {
+	return structcli.Unmarshal(c, TreeConfig)
+    }
 }
