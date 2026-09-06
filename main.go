@@ -1,7 +1,11 @@
 package main
 
-import "gachh/config"
+import (
+	"gachh/config"
+	"github.com/leodido/structcli"
+)
+
 
 func main() {
-    config.RootCmd.Execute()
+    structcli.ExecuteOrExit(config.CLI)
 }

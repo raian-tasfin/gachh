@@ -1,8 +1,10 @@
 package config
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+)
 
-var RootCmd = &cobra.Command {
+var CLI = &cobra.Command {
     Use: "gachh",
     Short: "Tree related tools.",
 }
