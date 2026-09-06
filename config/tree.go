@@ -14,12 +14,12 @@ import (
  ***************************/
 type TreeConfig struct {
     Root     *pathlib.Path `flagignore:"true"`
-    All      bool          `flag:"all"       flagshort:"a" flagdescr:"Display all files including hidden"`
-    DirsOnly bool          `flag:"dirs-only" flagshort:"d" flagdescr:"Show only directories"`
-    Ascii    bool          `flag:"ascii"     flagshort:"A" flagdescr:"Format tree with ASCII characters"`
-    NoColour bool          `flag:"no-colour" flagshort:"n" flagdescr:"Avoid colours"`
-    Group    []string      `flag:"group"     flagshort:"g" flagdescr:"Regex to group similar entries"`
-    Ignore   []string      `flag:"ignore"    flagshort:"i" flagdescr:"Regex to ignore entries"`
+    All      bool          `flag:"all"       flagshort:"a" flagenv:"true" flagdescr:"Display all files including hidden"`
+    DirsOnly bool          `flag:"dirs-only" flagshort:"d" flagenv:"true" flagdescr:"Show only directories"`
+    Ascii    bool          `flag:"ascii"     flagshort:"A" flagenv:"true" flagdescr:"Format tree with ASCII characters"`
+    NoColour bool          `flag:"no-colour" flagshort:"n" flagenv:"true" flagdescr:"Avoid colours"`
+    Group    []string      `flag:"group"     flagshort:"g" flagenv:"true" flagdescr:"Regex to group similar entries"`
+    Ignore   []string      `flag:"ignore"    flagshort:"i" flagenv:"true" flagdescr:"Regex to ignore entries"`
 }
 
 

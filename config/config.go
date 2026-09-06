@@ -12,7 +12,7 @@ import (
  * Resultant Configuration *
 ***************************/
 var Config struct {
-    tree TreeConfig
+    Tree TreeConfig
 }
 
 
@@ -22,6 +22,7 @@ var Config struct {
 var CLI = &cobra.Command {
     Use: "gachh",
     Short: "Tree related tools.",
+    TraverseChildren: true,
 }
 
 
@@ -33,5 +34,5 @@ func init() {
     CLI.AddCommand(TreeCLI)
 
     // binding
-    structcli.Bind(TreeCLI, &Config.tree)
+    structcli.Bind(CLI, &Config)
 }
