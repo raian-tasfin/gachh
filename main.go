@@ -6,7 +6,6 @@ import (
 	"github.com/leodido/structcli"
 )
 
-
 func main() {
-    structcli.ExecuteOrExit(cli.CLI)
+	structcli.ExecuteOrExit(cli.CLI)
 }
