@@ -1,6 +1,8 @@
 package config
 
 import (
+	"regexp"
+
 	"github.com/jeftadlvw/go-pathlib"
 	"github.com/leodido/structcli"
 	"github.com/spf13/cobra"
@@ -10,13 +12,17 @@ import (
  * Config Type *
 ***************/
 type TreeConfigType struct {
-	Root     *pathlib.Path `flagignore:"true"`
 	All      bool          `flag:"all"       flagshort:"a" flagenv:"true" flagdescr:"Display all files including hidden"`
 	DirsOnly bool          `flag:"dirs-only" flagshort:"d" flagenv:"true" flagdescr:"Show only directories"`
 	Ascii    bool          `flag:"ascii"     flagshort:"A" flagenv:"true" flagdescr:"Format tree with ASCII characters"`
 	NoColour bool          `flag:"no-colour" flagshort:"n" flagenv:"true" flagdescr:"Avoid colours"`
 	Group    []string      `flag:"group"     flagshort:"g" flagenv:"true" flagdescr:"Regex to group similar entries"`
 	Ignore   []string      `flag:"ignore"    flagshort:"i" flagenv:"true" flagdescr:"Regex to ignore entries"`
+
+	// we calculate these after the config is done
+	Root         *pathlib.Path    `flagignore:"true"`
+	GroupRegexs  []*regexp.Regexp `flagignore:"true"`
+	IgnoreRegexs []*regexp.Regexp `flagignore:"true"`
 }
 
 // Attach satisfies structcli.Options.

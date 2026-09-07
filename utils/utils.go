@@ -42,3 +42,16 @@ func MatchingRegexPath(path *pathlib.Path, regexes []string) (string, bool) {
 	}
 	return "", false
 }
+
+func CompileRegexes(patterns []string) ([]*regexp.Regexp, error) {
+	regexes := make([]*regexp.Regexp, 0, len(patterns))
+	var regex *regexp.Regexp
+	var err error
+	for _, pattern := range patterns {
+		if regex, err = regexp.Compile(pattern); err != nil {
+			return nil, err
+		}
+		regexes = append(regexes, regex)
+	}
+	return regexes, nil
+}

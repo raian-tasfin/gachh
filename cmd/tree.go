@@ -6,6 +6,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -33,10 +34,9 @@ var GroupColour = color.New(color.FgYellow)
 /*******************
  * Path Operations *
  *******************/
-func get_root(args []string) *pathlib.Path {
+func get_root(args []string) (*pathlib.Path, error) {
 	var rootstr string
 	var err error
-
 	// ensure root str has correct path string
 	if len(args) == 1 {
 		rootstr = args[0]
@@ -46,18 +46,37 @@ func get_root(args []string) *pathlib.Path {
 			panic(err)
 		}
 	}
-	return pathlib.NewPath(rootstr)
+	// construct and check if path exists
+	var path = pathlib.NewPath(rootstr)
+	if !path.Exists() {
+		fmt.Printf("Root \"%s\" does not exist. Abort.\n", config.TreeConfig.Root.String())
+		return nil, os.ErrNotExist
+	}
+	return path, nil
 }
+
+func get_regexes(patterns []string, flagName string) ([]*regexp.Regexp, error) {
+	var regexes []*regexp.Regexp
+	var err error
+	if regexes, err = utils.CompileRegexes(patterns); err != nil {
+		fmt.Printf("Error compiling regexes for \"%s\". Abort.", flagName)
+		return nil, err
+	}
+	return regexes, nil
+}
+
 
 /***************
 * Entry Point *
 ***************/
 func TreeMain(cmd *cobra.Command, args []string) error {
-	config.TreeConfig.Root = get_root(args)
-	if !config.TreeConfig.Root.Exists() {
-		fmt.Printf("Root \"%s\" does not exist. Abort.\n", config.TreeConfig.Root.String())
-		return os.ErrNotExist
-	}
+	var err error
+
+	if config.TreeConfig.Root, err = get_root(args); err != nil { return err }
+	if config.TreeConfig.GroupRegexs, err = get_regexes(config.TreeConfig.Group, "group"); err != nil { return err }
+	if config.TreeConfig.GroupRegexs, err = get_regexes(config.TreeConfig.Ignore, "ignore"); err != nil { return err }
+
+
 	print_tree(config.TreeConfig.Root, "")
 	return nil
 }
