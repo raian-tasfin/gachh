@@ -5,7 +5,7 @@ package cmd
  ************/
 import (
 	// "fmt"
-	// "os"
+	"os"
 	// "regexp"
 	// "slices"
 	// "sort"
@@ -16,6 +16,7 @@ import (
 
 	// "github.com/fatih/color"
 	// "github.com/jeftadlvw/go-pathlib"
+	"github.com/jeftadlvw/go-pathlib"
 	"github.com/kr/pretty"
 	"github.com/spf13/cobra"
 )
@@ -32,8 +33,6 @@ import (
 // var DirGroupColour = color.New(color.FgMagenta, color.Bold)
 // var GroupColour = color.New(color.FgYellow)
 
-
-
 // /***************************
 // * Option Types from Cobra *
 // ***************************/
@@ -46,8 +45,6 @@ import (
 //     group    []string
 //     ignore   []string
 // }
-
-
 
 // func NewTreeOpts(cmd *cobra.Command, args []string) TreeOpts {
 //     var opts    TreeOpts
@@ -71,7 +68,6 @@ import (
 //     return opts
 // }
 
-
 /***************
  * Entry Point *
  ***************/
@@ -83,7 +79,22 @@ import (
 /***************
 * Entry Point *
 ***************/
+func get_root(args []string) *pathlib.Path {
+    var rootstr string
+    var err error
+
+    // ensure root str has correct path string
+    if len(args) == 1 {
+	rootstr = args[0]
+    } else {
+	rootstr, err = os.Getwd()
+	if err != nil { panic (err) }
+    }
+    return pathlib.NewPath(rootstr)
+}
+
 func TreeMain(cmd *cobra.Command, args []string) error {
+    config.TreeConfig.Root = get_root(args)
     pretty.Println(config.TreeConfig)
     return nil
 }
