@@ -1,18 +1,15 @@
 package config
 
-/************
-* Packages *
-************/
+
 import (
     "github.com/jeftadlvw/go-pathlib"
-    "github.com/kr/pretty"
     "github.com/leodido/structcli"
     "github.com/spf13/cobra"
 )
 
-/***************************
-* Resultant Configuration *
-***************************/
+/***************
+ * Config Type *
+***************/
 type TreeConfigType struct {
     Root     *pathlib.Path `flagignore:"true"`
     All      bool          `flag:"all"       flagshort:"a" flagenv:"true" flagdescr:"Display all files including hidden"`
@@ -26,40 +23,9 @@ type TreeConfigType struct {
 
 // Attach satisfies structcli.Options.
 // Thus Unmarshal can be called on this type directly.
-func (o *TreeConfigType) Attach(c *cobra.Command) error {
-    return structcli.Define(c, o)
+func (obj *TreeConfigType) Attach(cmd *cobra.Command) error {
+    return structcli.Define(cmd, obj)
 }
 
+// The global TreeConfig object everyone modifies
 var TreeConfig = &TreeConfigType{}
-
-
-/***************
-* Entry Point *
-***************/
-func tree_main(cmd *cobra.Command, args []string) error {
-    pretty.Println(TreeConfig)
-    return nil
-}
-
-
-/***********
-* Command *
-***********/
-var TreeCLI = &cobra.Command {
-    Use: "tree",
-    Short: "Display the tree hierarchy",
-    RunE: tree_main,
-}
-
-
-/*************
-* Init Hook *
-*************/
-func init() {
-    if err := structcli.Bind(TreeCLI, TreeConfig); err != nil {
-	panic(err)
-    }
-    TreeCLI.PreRunE = func(c *cobra.Command, args []string) error {
-	return structcli.Unmarshal(c, TreeConfig)
-    }
-}
