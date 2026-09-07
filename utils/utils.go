@@ -27,9 +27,9 @@ func MatchingRegexPath(path *pathlib.Path, regexes []string) (string, bool) {
 	match, err := regexp.MatchString(regex, path.Base())
 	if err != nil { panic(err) }
 	if match { return regex, true }
-	match, err = regexp.MatchString(regex, path.String())
-	if err != nil { panic(err) }
-	if match { return regex, true }
+	// match, err = regexp.MatchString(regex, path.String())
+	// if err != nil { panic(err) }
+	// if match { return regex, true }
     }
     return "", false
 }
