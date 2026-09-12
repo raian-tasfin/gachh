@@ -1,8 +1,8 @@
 package cmd
 
 /************
- * Packages *
- ************/
+* Packages *
+************/
 import (
 	"fmt"
 	"os"
@@ -20,7 +20,7 @@ import (
 )
 
 /***********
- * Colours *
+* Colours *
 ***********/
 // in sequence of application
 var NotificationColour = color.New(color.FgHiBlack)
@@ -30,26 +30,25 @@ var TrColour = color.New(color.FgRed, color.Bold)
 var ExColour = color.New(color.FgGreen, color.Bold)
 var DirGroupColour = color.New(color.FgMagenta, color.Bold)
 var GroupColour = color.New(color.FgYellow)
+var BrokenLnColour = color.New(color.FgRed, color.BgBlack, color.Bold)
 
 /*******************
- * Path Operations *
- *******************/
+* Path Operations *
+*******************/
 func get_root(args []string) (*pathlib.Path, error) {
 	var rootstr string
 	var err error
-	// ensure root str has correct path string
 	if len(args) == 1 {
 		rootstr = args[0]
 	} else {
 		rootstr, err = os.Getwd()
 		if err != nil {
-			panic(err)
+			return nil, err
 		}
 	}
-	// construct and check if path exists
-	var path = pathlib.NewPath(rootstr)
+	path := pathlib.NewPath(rootstr)
 	if !path.Exists() {
-		fmt.Printf("Root \"%s\" does not exist. Abort.\n", config.TreeConfig.Root.String())
+		fmt.Printf("Root \"%s\" does not exist. Abort.\n", path.String())
 		return nil, os.ErrNotExist
 	}
 	return path, nil
@@ -82,7 +81,7 @@ func TreeMain(cmd *cobra.Command, args []string) error {
 }
 
 /*********************
- * Update Entry List *
+* Update Entry List *
 ********************/
 /* Reich pathlib.Path wrapper for additional metadata */
 type TreeEntry struct {
@@ -162,7 +161,7 @@ func process_entries(
 }
 
 /**************
- * Print Tree *
+* Print Tree *
 **************/
 func print_entry(
 	entry TreeEntry,
@@ -174,23 +173,44 @@ func print_entry(
 	repeatNotification := NotificationColour.Sprintf("[%d similar files]", entry.count)
 
 	// dir, symlink, tar
-	if entry.path.IsDir() {
-		entryString = DiColour.Sprintf("%s", entryString)
-	}
 	if entry.path.IsSymlink() {
 		entryString = LnColour.Sprintf("%s", entryString)
+
+		if config.TreeConfig.ShowLink {
+			target, err := entry.path.ReadSymlinkTarget()
+			if err != nil {
+				panic(err)
+			}
+
+			targetString := target.Base()
+			if !target.IsAbsolute() {
+				target = entry.path.Parent().Join(target)
+			}
+
+			if !target.Exists() {
+				targetString = BrokenLnColour.Sprintf("%s", targetString)
+			}
+
+			entryString += " -> " + targetString
+		}
+
+	} else if entry.path.IsDir() {
+		entryString = DiColour.Sprintf("%s", entryString)
 	}
 	if entry.path.Extension() == ".tar" {
 		entryString = TrColour.Sprintf("%s", entryString)
 	}
 
 	// executable
-	info, err := entry.path.Stat()
-	if err != nil {
-		panic(err)
-	}
-	if info.Mode()&0111 != 0 {
-		entryString = ExColour.Sprintf("%s", entryString)
+	if !entry.path.IsSymlink() {
+		info, err := entry.path.Stat()
+		if err != nil {
+			panic(err)
+		}
+
+		if info.Mode()&0111 != 0 {
+			entryString = ExColour.Sprintf("%s", entryString)
+		}
 	}
 
 	// group and dir group
