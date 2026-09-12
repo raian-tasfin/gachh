@@ -182,7 +182,7 @@ func print_entry(
 				panic(err)
 			}
 
-			targetString := target.Base()
+			targetString := target.String()
 			if !target.IsAbsolute() {
 				target = entry.path.Parent().Join(target)
 			}
