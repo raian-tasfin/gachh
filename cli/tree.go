@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"rtp.gachh/cmd"
 	"rtp.gachh/config"
+	"rtp.gachh/cmd/tree"
 
 	"github.com/leodido/structcli"
 	"github.com/spf13/cobra"
@@ -13,9 +13,9 @@ var TreeCLI = &cobra.Command{
 	Use:   "tree",
 	Short: "Display the tree hierarchy",
 
-	// cmd.TreeMain is the actual function to run. That function can
+	// cmd.tree.TreeMain is the actual function to run. That function can
 	// return errors.
-	RunE:  cmd.TreeMain,
+	RunE:  tree_cmd.TreeMain,
 }
 
 // We use this to specify the commands configuration structure and

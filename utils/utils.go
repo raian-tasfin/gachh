@@ -13,45 +13,37 @@ func Alternate[T any](cond bool, trueVal, falseVal T) T {
 	return falseVal
 }
 
-/* Check if string matches any regex */
-func MatchingRegex(str string, regexes []string) (string, bool) {
+
+// Returns the first matching regex the given string matches
+func MatchingRegex(str string, regexes []*regexp.Regexp) (*regexp.Regexp, bool) {
 	for _, regex := range regexes {
-		match, err := regexp.MatchString(regex, str)
-		if err != nil {
-			panic(err)
-		}
-		if match {
+		if regex.MatchString(str) {
 			return regex, true
 		}
 	}
-	return "", false
+	return nil, false
 }
 
-func MatchingRegexPath(path *pathlib.Path, regexes []string) (string, bool) {
+// Returns the first matching regex the given path matches
+func MatchingRegexPath(path *pathlib.Path, regexes []*regexp.Regexp) (*regexp.Regexp, bool) {
 	for _, regex := range regexes {
-		match, err := regexp.MatchString(regex, path.Base())
-		if err != nil {
-			panic(err)
-		}
-		if match {
+		if regex.MatchString(path.Base()) {
 			return regex, true
 		}
-		// match, err = regexp.MatchString(regex, path.String())
-		// if err != nil { panic(err) }
-		// if match { return regex, true }
 	}
-	return "", false
+	return nil, false
 }
 
+// Compile list of regex patterns strings into regexes
 func CompileRegexes(patterns []string) ([]*regexp.Regexp, error) {
 	regexes := make([]*regexp.Regexp, 0, len(patterns))
-	var regex *regexp.Regexp
-	var err error
 	for _, pattern := range patterns {
-		if regex, err = regexp.Compile(pattern); err != nil {
+		regex, err := regexp.Compile(pattern)
+		if err != nil {
 			return nil, err
 		}
 		regexes = append(regexes, regex)
 	}
+
 	return regexes, nil
 }
