@@ -1,8 +1,6 @@
+// This defines the tree command.
 package cmd
 
-/************
-* Packages *
-************/
 import (
 	"fmt"
 	"os"
@@ -11,18 +9,15 @@ import (
 	"sort"
 	"strings"
 
-	"gachh/config"
-	"gachh/utils"
+	"rtp.gachh/config"
+	"rtp.gachh/utils"
 
 	"github.com/fatih/color"
 	"github.com/jeftadlvw/go-pathlib"
 	"github.com/spf13/cobra"
 )
 
-/***********
-* Colours *
-***********/
-// in sequence of application
+// Colors in sequence of application
 var NotificationColour = color.New(color.FgHiBlack)
 var DiColour = color.New(color.FgBlue, color.Bold)
 var LnColour = color.New(color.FgCyan, color.Bold)
@@ -32,14 +27,22 @@ var DirGroupColour = color.New(color.FgMagenta, color.Bold)
 var GroupColour = color.New(color.FgYellow)
 var BrokenLnColour = color.New(color.FgRed, color.BgBlack, color.Bold)
 
-/*******************
-* Path Operations *
-*******************/
+
+// Following section contains operations on paths.
+// Gets the root directory from the argument list
 func get_root(args []string) (*pathlib.Path, error) {
 	var rootstr string
 	var err error
+	// At most one argument is allowed: the root.
+	// Unless specified, the working directory is the root.
+	// Error:
+	//   Invalid or nonexistent root path is an error.
+	//   More than one argument is an error, even if the first
+	//   argument is a valid path.
 	if len(args) == 1 {
 		rootstr = args[0]
+	} else if len(args) > 1 {
+		return nil, fmt.Errorf("Expected atmost one argument (root path)")
 	} else {
 		rootstr, err = os.Getwd()
 		if err != nil {
@@ -54,6 +57,14 @@ func get_root(args []string) (*pathlib.Path, error) {
 	return path, nil
 }
 
+// Compiles the provided regex patterns into regular expressions.
+// Arguments:
+//   patterns  List of strings containing the regex patterns
+//   flagName  The flag supporting the patterns
+//             (for example, --include, --group, etc.)
+//
+// Error:
+//   An invalid regex pattern is an error.
 func get_regexes(patterns []string, flagName string) ([]*regexp.Regexp, error) {
 	var regexes []*regexp.Regexp
 	var err error
@@ -65,47 +76,68 @@ func get_regexes(patterns []string, flagName string) ([]*regexp.Regexp, error) {
 }
 
 
-/***************
-* Entry Point *
-***************/
+// The primary entry point for the tree command.
 func TreeMain(cmd *cobra.Command, args []string) error {
 	var err error
 
+	// First, try to load the configurations successfully.
 	if config.TreeConfig.Root, err = get_root(args); err != nil { return err }
 	if config.TreeConfig.GroupRegexs, err = get_regexes(config.TreeConfig.Group, "group"); err != nil { return err }
 	if config.TreeConfig.GroupRegexs, err = get_regexes(config.TreeConfig.Ignore, "ignore"); err != nil { return err }
 
+	// Process configurations if required.
+	// fatih/color needs to know if to use colours
+	color.NoColor = config.TreeConfig.NoColour
 
+	// Run the algorithm to print the tree.
+	// FUTURE_POSSIBILITY:
+	//   We may isolate the path generation logic and printing
+	//   logic. So a core function can be responsible for generating
+	//   the path list/tree and seperate functions may be responsible
+	//   for printing it in separate ways.
 	print_tree(config.TreeConfig.Root, "")
 	return nil
 }
 
-/*********************
-* Update Entry List *
-********************/
-/* Reich pathlib.Path wrapper for additional metadata */
+// Reich pathlib.Path wrapper for additional metadata
+// A TreeEntry may actually refer to multiple actual paths, for
+// example through grouping. For convenience, let us refer to each
+// TreeEntry as a group and consider "single-entry group" to be
+// equivalent to a "path".
 type TreeEntry struct {
+	// Representatative path
 	path  *pathlib.Path
+
+	// Number of actual paths
 	count int
+
+	// Index of the representative path in the current path-list being
+	// used.
 	indx  int
 }
 
-/* Update entry list based on options. */
+
+// Update entry list based on configuraiton
 func process_entries(
 	directory *pathlib.Path,
 	rawEntries []*pathlib.Path,
 ) []TreeEntry {
-	/* Ignore patterns */
+	// Remove ignore patterns
 	rawEntries = slices.DeleteFunc(rawEntries, func(entry *pathlib.Path) bool {
 		_, match := utils.MatchingRegexPath(entry, config.TreeConfig.Ignore)
 		return match
 	})
 
-	/* Group to TreeEntry-s */
-	bucket := make(map[string]TreeEntry) // regex: entry
+	// Group TreeEntry-s
+	// Create a map: [group regex] -> TreeEntry
+	bucket := make(map[string]TreeEntry)
+	// Collect regexes and create emtpy TreeEntry-s from each group.
 	for _, regex := range config.TreeConfig.Group {
 		bucket[regex] = TreeEntry{}
 	}
+	// For each raw entry, if a regex matches it, update the TreeEntry
+	// corresponding to that regex. Otherwise create a fresh TreeEntry
+	// (a non-empty one with actual values.)
 	for i, rawEntry := range rawEntries {
 		if regex, match := utils.MatchingRegexPath(rawEntry, config.TreeConfig.Group); match {
 			bucket[regex] = TreeEntry{
@@ -113,15 +145,20 @@ func process_entries(
 				count: bucket[regex].count + 1,
 				indx:  i,
 			}
-		} else {
-			bucket[rawEntry.String()] = TreeEntry{
-				path:  rawEntry,
-				count: 1,
-				indx:  i,
-			}
+			continue
 		}
+		bucket[rawEntry.String()] = TreeEntry{
+			path:  rawEntry,
+			count: 1,
+			indx:  i,
+		}
+
 	}
-	/* Convert to list */
+	// Geneate a list of TreeEntries from that map. Ignore empty dummy
+	// TreeEntry-s, i.e. regexes that did not have any matching entry.
+	// Return the sorted list based on index, which in this case is
+	// equivalent to order of appearence in the list returned by the
+	// OS.
 	entries := make([]TreeEntry, 0, len(bucket))
 	for _, bucketEntry := range bucket {
 		if bucketEntry.count == 0 {
@@ -133,7 +170,7 @@ func process_entries(
 		return entries[i].indx < entries[j].indx
 	})
 
-	/* Filters */
+	// Apply filters
 	// show all
 	if !config.TreeConfig.All {
 		entries = slices.DeleteFunc(entries, func(entry TreeEntry) bool {
@@ -146,7 +183,7 @@ func process_entries(
 			return !entry.path.IsDir()
 		})
 	}
-	/* sort */
+	// sort
 	sort.Slice(entries, func(i, j int) bool {
 		// directories first
 		if entries[i].path.IsDir() != entries[j].path.IsDir() {
@@ -160,9 +197,8 @@ func process_entries(
 	return entries
 }
 
-/**************
-* Print Tree *
-**************/
+
+// The print function
 func print_entry(
 	entry TreeEntry,
 	prefix string,
