@@ -187,10 +187,11 @@ func print_entry(
 				target = entry.path.Parent().Join(target)
 			}
 
-			if !target.Exists() {
+			absPath, err := target.Resolve()
+			if err != nil { panic(err) }
+			if !absPath.Exists() {
 				targetString = BrokenLnColour.Sprintf("%s", targetString)
 			}
-
 			entryString += " -> " + targetString
 		}
 

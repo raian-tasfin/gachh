@@ -12,6 +12,7 @@ import (
 /***********
 * Command *
 ***********/
+// Defines the main CLI command
 var CLI = &cobra.Command{
 	Use:              "gachh",
 	Short:            "Tree related tools.",
